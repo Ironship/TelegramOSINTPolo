@@ -8,7 +8,8 @@ __pycache__/
 build/
 dist/
 *.egg-info/
-*.spec # PyInstaller spec files
+*.spec
+
 
 # Virtual environments (common names)
 .env
@@ -22,11 +23,11 @@ VENV/
 */venv/
 
 # IDE / Editor / OS specific files
-.idea/          # IntelliJ IDEA / PyCharm
-.vscode/        # Visual Studio Code
-*.swp           # Vim swap files
-.DS_Store       # macOS
-Thumbs.db       # Windows
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
 
 # Log files (if generated)
 *.log

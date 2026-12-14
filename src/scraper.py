@@ -13,6 +13,7 @@ from my_telegram_scrapper import SimpleScraperClient, SimpleTgPost
 # --- Constants ---
 ARCHIVE_DIR_NAME: str = "archive"
 CUTOFF_DATE: date = date(2022, 1, 1)
+REQUEST_DELAY_SECONDS: float = 0.25
 
 
 # --- File Utilities ---
@@ -216,13 +217,18 @@ def _scrape_single_channel(
         pages_checked += 1
         log_callback(f"  Fetching page {pages_checked} for {channel} (Token: {next_page_token or 'None'})...", "DEBUG")
 
+        fetch_error = None
         try:
             page_data = client.get_channel_page(channel, before_token=next_page_token)
         except Exception as e:
-            log_callback(f"Error fetching page {pages_checked} for {channel}: {e}", "ERROR")
+            fetch_error = e
+            page_data = None
+
+        if fetch_error is not None or page_data is None:
+            log_callback(f"Error fetching page {pages_checked} for {channel}: {fetch_error or 'request failed'}. Stopping this channel; its results may be incomplete.", "ERROR")
             break
 
-        if not page_data or not page_data.posts:
+        if not page_data.posts:
             log_callback(f"  No more posts found for {channel} on page {pages_checked}.", "INFO")
             break
 
@@ -262,6 +268,9 @@ def _scrape_single_channel(
         if pages_checked > 500:
             log_callback(f"Warning: Exceeded 500 pages for channel {channel}. Stopping pagination.", "WARN")
             break
+
+        if REQUEST_DELAY_SECONDS > 0 and not stop_event.is_set():
+            time.sleep(REQUEST_DELAY_SECONDS)
 
     log_callback(f"Finished channel {channel}. Found {processed_posts_count} matching posts.", "INFO")
     return processed_posts_count

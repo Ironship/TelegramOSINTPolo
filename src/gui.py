@@ -629,8 +629,11 @@ class TelegramScraperGUI:
             self.log_message(final_message, "ERROR")
         finally:
             if self.master:
-                self.master.after(0, self._show_final_message, final_message, final_message_type, error_occurred)
-                self.master.after(0, self._reset_buttons)
+                try:
+                    self.master.after(0, self._show_final_message, final_message, final_message_type, error_occurred)
+                    self.master.after(0, self._reset_buttons)
+                except (tk.TclError, RuntimeError):
+                    pass
 
     def _generate_no_posts_message(self, mode: str, target_date: Optional[date], start_date: Optional[date]) -> str:
         date_info = ""
@@ -709,7 +712,10 @@ class TelegramScraperGUI:
             ):
                 self.log_message("Exit requested during active scraping. Sending stop signal...", "WARN")
                 self.stop_event.set()
-                self.master.after(200, self.master.destroy)
+                if self.scraping_thread:
+                    self.scraping_thread.join(timeout=3.0)
+                if self.master:
+                    self.master.destroy()
         else:
             self.log_message("Application closing.", "INFO")
             if self.master:

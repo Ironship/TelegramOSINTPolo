@@ -20,10 +20,10 @@ def _parse_username_from_url(url: Optional[str]) -> Optional[str]:
     """Extracts the username from a Telegram profile or channel URL."""
     if not url:
         return None
-    # Regex: find text after the last '/' but before '?' or end of string
-    # Handles /s/channel, /channel, etc.
-    match = re.search(r'/([^/?]+)$', url)
-    # Alternative if above is too greedy: r'/s?/([^/?]+)'
+    # Strip query/fragment/trailing slash, then take the segment after the last '/'.
+    # Handles https://t.me/channel, https://t.me/s/channel, and URLs with ?query or #hash.
+    clean = url.split('?', 1)[0].split('#', 1)[0].rstrip('/')
+    match = re.search(r'/([^/]+)$', clean)
     return match.group(1) if match else None
 
 def _safe_find_text(element: Optional[Tag], selector: str, strip: bool = True) -> Optional[str]:

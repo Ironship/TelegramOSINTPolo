@@ -8,9 +8,9 @@ This application is used to download posts from Telegram channels and save them 
 ## 1. Preparing the Channel List:
 
 * **Recommendation:** Create *two* separate channel lists in `.txt` files. You can divide them thematically (e.g., "news", "sport", "technology") or by *political bias* (e.g., "pro-Russian", "pro-Ukrainian", "neutral"). Such division will facilitate later analysis.
-* Each channel should be on a separate line, either as a full URL (e.g., `https://t.me/channel_name`) or just the name (e.g., `channel_name`). ***Do not* add a '/' character at the end of the channel name**.
+* Each channel should be on a separate line, either as a full URL (e.g., `https://t.me/channel_name`) or just the name (e.g., `channel_name`). A trailing `/` is ignored automatically.
 * If you have channels in the full URL format, the program will automatically remove everything before the last '/' and retrieve only the channel name.
-* The program includes a sample list of over 160 channels, but these are just examples. You need to create your actual list yourself[cite: 2, 3, 4, 5, 6].
+* The program includes sample channel lists (196 channels in total), but these are just examples. You need to create your actual list yourself.
 
 ![{AD1F8859-3306-4393-9B14-A80DD1DE3A03}](https://github.com/user-attachments/assets/36ba23a4-fad8-4935-9bdf-cbc9ccbe3f8a)
 

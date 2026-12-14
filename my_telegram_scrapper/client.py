@@ -1,5 +1,6 @@
+import time
 import requests
-from requests.exceptions import RequestException, ConnectionError, Timeout
+from requests.exceptions import RequestException, ConnectionError, Timeout, HTTPError
 from typing import Optional, Dict
 
 from .parser import parse_page
@@ -16,19 +17,22 @@ class SimpleScraperClient:
     )
     REQUEST_TIMEOUT: int = 15 # Slightly longer timeout
 
-    def __init__(self, headers: Optional[Dict[str, str]] = None):
+    def __init__(self, headers: Optional[Dict[str, str]] = None, max_retries: int = 3, backoff_base: float = 1.0):
         """
-        Initializes the requests session with default or provided headers.
+        Initializes the requests session with default headers merged with any provided headers.
+        Transient network errors, HTTP 429 and 5xx responses are retried with exponential backoff.
         """
         self.session = requests.Session()
-        # Set default headers to mimic a browser
+        self.max_retries = max(0, int(max_retries))
+        self.backoff_base = backoff_base
         default_headers = {
             'User-Agent': self.DEFAULT_USER_AGENT,
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8',
             'Accept-Language': 'en-US,en;q=0.9',
         }
-        # Update with provided headers, overriding defaults if necessary
-        self.session.headers.update(headers or default_headers)
+        self.session.headers.update(default_headers)
+        if headers:
+            self.session.headers.update(headers)
 
     def get_channel_page(self, channel_username: str, before_token: Optional[str] = None) -> Optional[ScrapedPage]:
         """
@@ -46,33 +50,62 @@ class SimpleScraperClient:
         if before_token:
             params['before'] = before_token
 
-        try:
-            response = self.session.get(url, params=params, timeout=self.REQUEST_TIMEOUT)
-            response.raise_for_status() # Raise HTTPError for bad responses (4xx or 5xx)
+        def retry_delay(attempt: int, response=None) -> float:
+            if response is not None:
+                try:
+                    retry_after = float(response.headers.get('Retry-After'))
+                    if retry_after >= 0:
+                        return retry_after
+                except (TypeError, ValueError, AttributeError):
+                    pass
+            return self.backoff_base * (2 ** attempt)
 
-            # Check explicit status code, though raise_for_status covers most cases
-            if response.status_code == 200:
-                # Parse the HTML content
-                return parse_page(response.text)
-            else:
-                # This case is less likely if raise_for_status() is used, but kept for safety
+        for attempt in range(self.max_retries + 1):
+            response = None
+            try:
+                response = self.session.get(url, params=params, timeout=self.REQUEST_TIMEOUT)
+                if response.status_code == 429 or 500 <= response.status_code < 600:
+                    if attempt < self.max_retries:
+                        delay = retry_delay(attempt, response)
+                        print(f"Retrying {url} after HTTP {response.status_code} in {delay:.1f}s (attempt {attempt + 1}/{self.max_retries})")
+                        time.sleep(delay)
+                        continue
+                response.raise_for_status()
+                if response.status_code == 200:
+                    return parse_page(response.text)
                 print(f"Error: Received unexpected status code {response.status_code} for {url}")
                 return None
-
-        except Timeout:
-             print(f"Error: Request timed out for {url}")
-             return None
-        except ConnectionError:
-             print(f"Error: Could not connect to {url}. Check network connection.")
-             return None
-        except RequestException as e:
-            # Catches other requests-related errors (like HTTPError from raise_for_status)
-            print(f"Error fetching {url}: {e}")
-            return None
-        except Exception as e:
-            # Catch potential errors during parsing (though should be handled in parser ideally)
-            print(f"An unexpected error occurred processing channel '{channel_username}': {e}")
-            return None
+            except Timeout:
+                if attempt < self.max_retries:
+                    delay = retry_delay(attempt)
+                    print(f"Request timed out for {url}; retrying in {delay:.1f}s (attempt {attempt + 1}/{self.max_retries})")
+                    time.sleep(delay)
+                    continue
+                print(f"Error: Request timed out for {url}")
+                return None
+            except ConnectionError:
+                if attempt < self.max_retries:
+                    delay = retry_delay(attempt)
+                    print(f"Could not connect to {url}; retrying in {delay:.1f}s (attempt {attempt + 1}/{self.max_retries})")
+                    time.sleep(delay)
+                    continue
+                print(f"Error: Could not connect to {url}. Check network connection.")
+                return None
+            except HTTPError as e:
+                print(f"Error fetching {url}: {e}")
+                return None
+            except RequestException as e:
+                if attempt < self.max_retries:
+                    delay = retry_delay(attempt)
+                    print(f"Error fetching {url}: {e}; retrying in {delay:.1f}s (attempt {attempt + 1}/{self.max_retries})")
+                    time.sleep(delay)
+                    continue
+                print(f"Error fetching {url}: {e}")
+                return None
+            except Exception as e:
+                print(f"An unexpected error occurred processing channel '{channel_username}': {e}")
+                return None
+        return None
 
     def close(self):
         """Closes the underlying requests session."""
